@@ -295,8 +295,27 @@ class GaussianModel:
         el = PlyElement.describe(elements, 'vertex')
         PlyData([el]).write(path)
 
-    def reset_opacity(self):
-        opacities_new = self.inverse_opacity_activation(torch.min(self.get_opacity, torch.ones_like(self.get_opacity)*0.01))
+    @staticmethod
+    def pruning_opacity_threshold(min_opacity, iteration=None, max_iterations=None):
+        if iteration is None:
+            return min_opacity
+        if max_iterations is None or max_iterations <= 0:
+            raise ValueError("max_iterations must be positive for scheduled opacity pruning")
+        progress = min(iteration / max_iterations, 1.0)
+        return min_opacity + (0.02 - min_opacity) * progress
+
+    def reset_opacity(self, min_opacity=None, iteration=None, max_iterations=None):
+        reset_cap = 0.01
+        if min_opacity is not None:
+            prune_threshold = self.pruning_opacity_threshold(
+                min_opacity, iteration, max_iterations
+            )
+            # Leave recovery headroom above the scheduled pruning threshold.
+            # Keep this a cap: already-low opacities are never increased.
+            reset_cap = max(reset_cap, 2.0 * prune_threshold)
+        opacities_new = self.inverse_opacity_activation(
+            torch.clamp(self.get_opacity, max=reset_cap)
+        )
         optimizable_tensors = self.replace_tensor_to_optimizer(opacities_new, "opacity")
         self._opacity = optimizable_tensors["opacity"]
     
@@ -396,6 +415,11 @@ class GaussianModel:
         return optimizable_tensors
 
     def prune_points(self, mask):
+        if mask.numel() > 0 and bool(mask.all()):
+            raise RuntimeError(
+                "Pruning would remove all Gaussians; aborting before model mutation. "
+                "Check opacity reset/pruning thresholds and size masks."
+            )
         valid_points_mask = ~mask
         optimizable_tensors = self._prune_optimizer(valid_points_mask)
 
@@ -557,7 +581,7 @@ class GaussianModel:
         consistency = (grads + 1e-8) / (grads_abs + 1e-8)
         weight = 0.8 + 25 * torch.pow(1 - consistency,15)
         use_dynamic_grad=False
-        if iteration>20000:
+        if iteration>10000:
             use_dynamic_grad = True
         if use_dynamic_grad and valid_grads.numel() > 0:
             split_ratio = 0.008 
@@ -573,7 +597,7 @@ class GaussianModel:
         if iteration is not None:
             progress = min(iteration / max_iterations, 1.0)
             current_max_grad = max_grad * (1.0 + progress)  
-            current_min_opacity = min_opacity + (0.02 - min_opacity) * progress 
+            current_min_opacity = self.pruning_opacity_threshold(min_opacity, iteration, max_iterations) 
         else:
             current_max_grad = max_grad
             current_min_opacity = min_opacity
@@ -585,8 +609,8 @@ class GaussianModel:
             metric_mask = importance_score >= importance_score_threshold
         self.tmp_radii = radii
         
-        self.densify_and_clone(grads_clone/weight, max_grad, extent, metric_mask=metric_mask)
-        self.densify_and_split(grads_split*weight, max_grad, extent, metric_mask=metric_mask)
+        self.densify_and_clone(grads_clone/weight, current_max_grad, extent, metric_mask=metric_mask)
+        self.densify_and_split(grads_split*weight, current_max_grad, extent, metric_mask=metric_mask)
 
         prune_mask = (self.get_opacity < current_min_opacity).squeeze()
         if max_screen_size:

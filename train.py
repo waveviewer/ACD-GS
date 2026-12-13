@@ -287,7 +287,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
                     d2_grad_robust = torch.clamp(d2_grad, min=0.0, max=d2_mean + 3 * d2_std)
                     d2_grad_norm = d2_grad_robust / (d2_grad_robust.max() + 1e-7)
                     
-                    threshold = 0
+                    threshold = 0.15 
                     d2_grad_norm_filtered = torch.clamp(d2_grad_norm - threshold, min=0.0) 
                     d2_grad_norm_filtered = d2_grad_norm_filtered / (1.0 - threshold)
 
@@ -321,13 +321,16 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
                             use_trained_exp=dataset.train_test_exp,
                             separate_sh=SPARSE_ADAM_AVAILABLE,
                         )
-                    if gaussians.get_xyz.shape[0] < 500_000:
-                        gaussians.densify_and_prune(opt.densify_grad_threshold, 0.008, scene.cameras_extent, size_threshold, radii, iteration=iteration, max_iterations=op.iterations,importance_score=importance_score,importance_score_threshold=opt.mv_importance_threshold)
+                    gaussians.densify_and_prune(opt.densify_grad_threshold, 0.008, scene.cameras_extent, size_threshold, radii, iteration=iteration, max_iterations=op.iterations,importance_score=importance_score,importance_score_threshold=opt.mv_importance_threshold)
                 if iteration % 500 == 0:
                     gaussians.reduce_opacity()
                 
                 if iteration % opt.opacity_reset_interval == 0 or (dataset.white_background and iteration == opt.densify_from_iter):
-                    gaussians.reset_opacity()
+                    gaussians.reset_opacity(
+                        min_opacity=0.008,
+                        iteration=iteration,
+                        max_iterations=opt.iterations,
+                    )
 
             # Optimizer step 
             if iteration < opt.iterations:

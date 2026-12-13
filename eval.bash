@@ -1,5 +1,5 @@
 
-OUT_ROOT="your_output_root"
+OUT_ROOT="output/deepblending_eval"
 
 for dir in "$OUT_ROOT"/*/; do
     if [ ! -d "$dir" ]; then

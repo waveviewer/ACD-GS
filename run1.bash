@@ -1,23 +1,25 @@
-DATASET_ROOT="/mnt/nvme1n1/zhutianchi/AD/dataset/Mipnerf"
-CODE_ROOT="/mnt/nvme1n1/zhutianchi/AD/NIP/ACD-GS"
+DATASET_ROOT="dataset/deepblending"
+CODE_ROOT="ACDGS"
 
 # 定义指定的数据集列表
 datalist=(
-    "treehill"
-    # "NightSnow_Reconstruction_Inputs_Outputs"
-    # "Playroom_Reconstruction_Inputs_Outputs"
-    # "Ponche_Reconstruction_Inputs_Outputs"
-    # "SaintAnne_Reconstruction_Inputs_Outputs"
-    # "Shed_Reconstruction_Inputs_Outputs"
-    # "Tree-18_Reconstruction_Inputs_Outputs"
-    # "Yellowhouse-12_Reconstruction_Inputs_Outputs"
+    # "Lumber_Reconstruction_Inputs_Outputs"
+    "NightSnow_Reconstruction_Inputs_Outputs"
+    "NightSnow_Reconstruction_Inputs_Outputs"
+    "Playroom_Reconstruction_Inputs_Outputs"
+    "Ponche_Reconstruction_Inputs_Outputs"
+    "SaintAnne_Reconstruction_Inputs_Outputs"
+    "Shed_Reconstruction_Inputs_Outputs"
+    "Tree-18_Reconstruction_Inputs_Outputs"
+    "Yellowhouse-12_Reconstruction_Inputs_Outputs"
 )
 
 # for dir in "$DATASET_ROOT"/*/; do
+#     # 拼接完整的数据集路径
+#     scene_name=$(basename "$dir")
+for dir in "$DATASET_ROOT"/*/; do
     # 拼接完整的数据集路径
-    # scene_name=$(basename "$dir")
-for scene_name in "${datalist[@]}"; do
-    dir="$DATASET_ROOT/$scene_name"
+    scene_name=$(basename "$dir")
     
     # 检查该目录是否存在，防止列表中的名称与实际文件夹名有出入
     if [ ! -d "$dir" ]; then
@@ -41,5 +43,5 @@ for scene_name in "${datalist[@]}"; do
     echo "------------------------------------------------"
     
     # 3. 执行训练
-    CUDA_VISIBLE_DEVICES=0 python "$CODE_ROOT/train.py" -s "$SOURCE_PATH/colmap" -m "$CODE_ROOT/output/deepblending_eval_num/$scene_name" --eval --disable_viewer
+    CUDA_VISIBLE_DEVICES=4 python "$CODE_ROOT/train.py" -s "$SOURCE_PATH/colmap" -m "$CODE_ROOT/output/deepblending_eval/$scene_name" --eval --disable_viewer
 done
